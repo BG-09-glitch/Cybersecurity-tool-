@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Log generator & anomaly detector</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #0d1117;
+      --bg-card: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-dim: #388bfd;
+      --danger: #f85149;
+      --success: #3fb950;
+      --font-mono: 'JetBrains Mono', monospace;
+      --font-sans: 'Outfit', system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg-dark);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.55;
+    }
+    .page { max-width: 1100px; margin: 0 auto; padding: 2rem; }
+    .charts-section { margin-top: 1.25rem; }
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      margin-top: 0.75rem;
+    }
+    @media (max-width: 860px) { .charts-grid { grid-template-columns: 1fr; } }
+    .chart-panel-wide { grid-column: 1 / -1; }
+    .chart-title { font-size: 0.92rem; font-weight: 600; margin-bottom: 0.45rem; color: var(--text); }
+    .plot-box { min-height: 280px; width: 100%; }
+    .chart-note { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.35rem; }
+    .feat-pick {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 0.5rem;
+    }
+    .feat-pick select {
+      padding: 0.35rem 0.5rem;
+      background: var(--bg-dark);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      max-width: 18rem;
+    }
+    .perf-report {
+      margin-top: 1rem;
+      padding: 0.9rem 1rem;
+      background: var(--bg-dark);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .perf-report.perf-report-below-charts { margin-top: 1.25rem; }
+    .perf-title { font-size: 0.95rem; font-weight: 600; margin-bottom: 0.35rem; }
+    .perf-sub {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.45;
+      margin-bottom: 0.65rem;
+    }
+    .perf-table {
+      width: 100%;
+      max-width: 28rem;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .perf-table th {
+      text-align: left;
+      font-weight: 500;
+      color: var(--text-muted);
+      padding: 0.35rem 0.65rem 0.35rem 0;
+      border-bottom: 1px solid var(--border);
+      width: 52%;
+    }
+    .perf-table td {
+      font-family: var(--font-mono);
+      padding: 0.35rem 0;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+    }
+    .perf-notes {
+      margin-top: 0.55rem;
+      font-size: 0.78rem;
+      color: var(--danger);
+      line-height: 1.4;
+      display: none;
+    }
+    .perf-details {
+      margin-top: 0.65rem;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+    .perf-details summary {
+      cursor: pointer;
+      color: var(--accent);
+      user-select: none;
+    }
+    .perf-defs-inner {
+      margin-top: 0.45rem;
+      padding-left: 0.5rem;
+      border-left: 2px solid var(--border);
+    }
+    .perf-defs-inner p { margin: 0.35rem 0; line-height: 1.45; font-size: 0.78rem; }
+    .perf-defs-inner strong { color: var(--text); font-weight: 600; }
+    header {
+      margin-bottom: 1.75rem;
+      padding-bottom: 1.2rem;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 {
+      font-size: 1.55rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    h1::before {
+      content: '';
+      width: 8px;
+      height: 22px;
+      background: linear-gradient(180deg, var(--accent), var(--danger));
+      border-radius: 2px;
+    }
+    .subtitle { color: var(--text-muted); font-size: 0.95rem; margin-top: 0.25rem; }
+    code { font-family: var(--font-mono); font-size: 0.84em; color: var(--accent); }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.35rem;
+    }
+    @media (max-width: 920px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.35rem;
+    }
+    .card h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 0.75rem;
+    }
+    textarea {
+      width: 100%;
+      min-height: 260px;
+      padding: 0.9rem;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      background: var(--bg-dark);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      resize: vertical;
+    }
+    textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.2);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.85rem;
+      margin-top: 0.9rem;
+      align-items: center;
+    }
+    .controls.compact-gap { gap: 0.65rem; }
+    .controls label {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+    select, input[type="number"] {
+      padding: 0.42rem 0.58rem;
+      background: var(--bg-dark);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+    }
+    .btn {
+      padding: 0.55rem 1.1rem;
+      font-family: var(--font-sans);
+      font-size: 0.88rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); color: var(--bg-dark); }
+    .btn-primary:hover { background: var(--accent-dim); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-secondary {
+      background: transparent;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { background: var(--bg-dark); color: var(--text); }
+    .error-msg {
+      margin-top: 0.75rem;
+      padding: 0.6rem 0.82rem;
+      border-radius: 8px;
+      background: rgba(248, 81, 73, 0.1);
+      border: 1px solid rgba(248, 81, 73, 0.35);
+      color: #f85149;
+      font-size: 0.86rem;
+      display: none;
+    }
+    .note {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-top: 0.65rem;
+      display: none;
+    }
+    .stats { display: flex; gap: 0.75rem; margin-bottom: 0.85rem; flex-wrap: wrap; }
+    .stat {
+      padding: 0.55rem 0.85rem;
+      background: var(--bg-dark);
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-value { font-family: var(--font-mono); font-weight: 600; font-size: 1.06rem; }
+    .stat-value.danger { color: var(--danger); }
+    .stat-value.success { color: var(--success); }
+    .stat-label { font-size: 0.74rem; color: var(--text-muted); margin-top: 0.08rem; }
+    .confusion-wrap {
+      margin-top: 1rem;
+      margin-bottom: 0;
+      padding: 0.85rem 0.95rem;
+      background: var(--bg-dark);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .confusion-sub {
+      font-size: 0.88rem;
+      font-weight: 600;
+      margin-bottom: 0.55rem;
+      color: var(--text);
+    }
+    .confusion-hint { font-weight: 400; color: var(--text-muted); font-size: 0.78rem; }
+    .confusion-table {
+      width: 100%;
+      max-width: 26rem;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .confusion-table th,
+    .confusion-table td {
+      border: 1px solid var(--border);
+      padding: 0.45rem 0.55rem;
+      text-align: center;
+    }
+    .confusion-table thead th {
+      background: rgba(88, 166, 255, 0.08);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .confusion-table tbody th {
+      text-align: left;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+    .confusion-metrics {
+      margin-top: 0.55rem;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+    .confusion-note {
+      display: none;
+      margin-top: 1rem;
+      margin-bottom: 0;
+      padding: 0.55rem 0.72rem;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      background: rgba(139, 148, 158, 0.08);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      line-height: 1.45;
+    }
+    .results-list {
+      max-height: 340px;
+      overflow-y: auto;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+    }
+    .result-row {
+      padding: 0.48rem 0.58rem;
+      border-radius: 6px;
+      margin-bottom: 0.2rem;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 0.55rem;
+      align-items: center;
+      border-left: 3px solid transparent;
+    }
+    .result-row.anomaly {
+      background: rgba(248, 81, 73, 0.08);
+      border-left-color: var(--danger);
+    }
+    .result-row.normal { background: var(--bg-dark); }
+    .result-index { color: var(--text-muted); min-width: 2rem; }
+    .result-raw { word-break: break-all; }
+    .result-badge {
+      font-size: 0.65rem;
+      font-weight: 600;
+      padding: 0.12rem 0.4rem;
+      border-radius: 4px;
+    }
+    .result-badge.anomaly { background: var(--danger); color: white; }
+    .result-badge.normal {
+      background: rgba(63, 185, 80, 0.22);
+      color: var(--success);
+    }
+    .loader-wrap { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .loader {
+      width: 14px;
+      height: 14px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>Log generator &amp; anomaly detector</h1>
+      <p class="subtitle">
+        Generate synthetic flow CSV (<code>timestamp,src_ip,src_port,dst_ip,dst_port,ports,protocol,flow_bytes,failed_logins,event,attack_type,label</code>)
+        — <code>ports</code> = <code>src_port→dst_port</code>; <strong>failed_logins</strong> spikes on brute‑force‑style flows. <strong>Generate</strong> includes a header; last column is <code>label</code> (0/1). Scoring ignores <code>label</code> / <code>attack_type</code> text; <code>label</code> is for the confusion matrix.
+      </p>
+      <p class="subtitle" style="margin-top:0.6rem;font-size:0.88rem;">
+        <strong>Remote use:</strong> <code>POST /api/analyze</code> accepts flow CSV or <strong>any text</strong> (one line per event); <code>?mode=generic</code> forces text features, <code>?mode=flow</code> forces CSV. <code>GET /api/health</code> — see README.
+      </p>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Paste logs</h2>
+        <textarea id="logData" placeholder="Generate adds a header row; last column is label (0/1). Or paste flow CSV, syslog, JSON-lines, etc."></textarea>
+        <div class="controls">
+          <label>Rows <input type="number" id="genCount" value="200" min="10" max="10000" style="width: 5rem;"></label>
+          <label>Mix <input type="number" id="genFrac" value="0.12" min="0" max="0.5" step="0.02" style="width: 4rem;"></label>
+          <label>Type
+            <select id="genAttackType">
+              <option value="mixed">Mixed</option>
+              <option value="normal">Normal</option>
+              <option value="dos">DoS</option>
+              <option value="ddos">DDoS</option>
+              <option value="bruteforce">Brute force</option>
+              <option value="scan">Scan</option>
+            </select>
+          </label>
+          <label>Profile
+            <select id="genProfile">
+              <option value="enterprise_web">Enterprise web</option>
+              <option value="lab">Lab</option>
+            </select>
+          </label>
+          <button class="btn btn-primary" id="genBtn" type="button">Generate</button>
+          <button class="btn btn-secondary" id="copyBtn" type="button">Copy</button>
+          <button class="btn btn-secondary" id="dlBtn" type="button">Download</button>
+        </div>
+        <div class="controls compact-gap" style="margin-top:0.85rem;">
+          <label>Method
+            <select id="method">
+              <option value="isolation_forest">Isolation Forest</option>
+              <option value="local_outlier_factor">Local Outlier Factor (LOF)</option>
+              <option value="one_class_svm">One-Class SVM</option>
+            </select>
+          </label>
+          <span id="methodOptions"></span>
+          <button class="btn btn-primary" id="analyzeBtn" type="button">Analyze</button>
+          <button class="btn btn-secondary" id="clearBtn" type="button">Clear all</button>
+        </div>
+        <div id="errorMsgLeft" class="error-msg"></div>
+        <p id="genNote" class="note"></p>
+      </div>
+
+      <div class="card">
+        <h2>Results</h2>
+        <div id="stats" class="stats" style="display:none;">
+          <div class="stat">
+            <div class="stat-value" id="totalCount">—</div>
+            <div class="stat-label">Rows</div>
+          </div>
+          <div class="stat">
+            <div class="stat-value danger" id="anomalyCount">—</div>
+            <div class="stat-label">Anomalies</div>
+          </div>
+          <div class="stat">
+            <div class="stat-value success" id="normalCount">—</div>
+            <div class="stat-label">Normal</div>
+          </div>
+        </div>
+        <p id="scoreBoundary" class="note" style="display:none;margin-top:0.55rem;"></p>
+        <div id="resultsList" class="results-list"></div>
+        <div id="errorMsgRight" class="error-msg"></div>
+        <p id="confusionNote" class="confusion-note" style="display: none;"></p>
+        <div id="confusionWrap" class="confusion-wrap" style="display: none;">
+          <h3 class="confusion-sub">
+            Confusion matrix <span class="confusion-hint">(ground-truth <code>label</code> vs predicted anomaly)</span>
+          </h3>
+          <table class="confusion-table">
+            <thead>
+              <tr>
+                <th></th>
+                <th>Predicted normal</th>
+                <th>Predicted anomaly</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>True normal (0)</th>
+                <td id="cmTN">—</td>
+                <td id="cmFP">—</td>
+              </tr>
+              <tr>
+                <th>True attack (1)</th>
+                <td id="cmFN">—</td>
+                <td id="cmTP">—</td>
+              </tr>
+            </tbody>
+          </table>
+          <p id="confusionMetrics" class="confusion-metrics"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card charts-section" id="chartsSection" style="display: none;">
+      <h2>Visualizations</h2>
+      <p class="subtitle" style="font-size:0.85rem;margin-top:0.25rem;">Anomaly scores vs row order or timestamp; confusion heatmap when labels exist; feature histograms from model inputs.</p>
+      <div class="charts-grid">
+        <div class="chart-panel">
+          <h3 class="chart-title">Anomaly score (time / order)</h3>
+          <div id="plotTime" class="plot-box"></div>
+        </div>
+        <div class="chart-panel">
+          <h3 class="chart-title">Confusion matrix</h3>
+          <div id="plotCM" class="plot-box"></div>
+          <p id="plotCMNote" class="chart-note"></p>
+        </div>
+        <div class="chart-panel chart-panel-wide">
+          <h3 class="chart-title">Feature distribution</h3>
+          <label class="feat-pick">Feature
+            <select id="featHistSelect" aria-label="Feature for histogram"></select>
+          </label>
+          <div id="plotFeat" class="plot-box"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="perfReportWrap" class="perf-report perf-report-below-charts" style="display: none;">
+      <h3 class="perf-title">Performance report</h3>
+      <p class="perf-sub">
+        Compares ground-truth <code>label</code> (0 = normal, 1 = attack) to predicted <strong>anomaly</strong>.
+        AUC-ROC / PR-AUC rank rows by unsupervised <strong>score</strong> against those labels.
+      </p>
+      <table class="perf-table" aria-label="Performance metrics">
+        <tbody>
+          <tr><th scope="row">Accuracy</th><td id="perfAcc">—</td></tr>
+          <tr><th scope="row">Precision (attack)</th><td id="perfPrec">—</td></tr>
+          <tr><th scope="row">Recall (attack)</th><td id="perfRec">—</td></tr>
+          <tr><th scope="row">F1-score (attack)</th><td id="perfF1">—</td></tr>
+          <tr><th scope="row">AUC-ROC</th><td id="perfAuc">—</td></tr>
+          <tr><th scope="row">Average precision (PR-AUC)</th><td id="perfAp">—</td></tr>
+        </tbody>
+      </table>
+      <p id="perfNotes" class="perf-notes"></p>
+      <details class="perf-details">
+        <summary>How metrics are defined</summary>
+        <div id="perfDefs" class="perf-defs-inner"></div>
+      </details>
+    </div>
+  </div>
+
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js" charset="utf-8"></script>
+  <script>
+    const logData = document.getElementById("logData");
+    const method = document.getElementById("method");
+    const methodOptions = document.getElementById("methodOptions");
+    const genBtn = document.getElementById("genBtn");
+    const analyzeBtn = document.getElementById("analyzeBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const stats = document.getElementById("stats");
+    const resultsList = document.getElementById("resultsList");
+    const errorMsgLeft = document.getElementById("errorMsgLeft");
+    const errorMsgRight = document.getElementById("errorMsgRight");
+    const genNote = document.getElementById("genNote");
+    const scoreBoundary = document.getElementById("scoreBoundary");
+    const confusionWrap = document.getElementById("confusionWrap");
+    const confusionMetrics = document.getElementById("confusionMetrics");
+    const confusionNote = document.getElementById("confusionNote");
+    const chartsSection = document.getElementById("chartsSection");
+    const featHistSelect = document.getElementById("featHistSelect");
+    const perfReportWrap = document.getElementById("perfReportWrap");
+    const perfNotes = document.getElementById("perfNotes");
+    const perfDefs = document.getElementById("perfDefs");
+    let lastBlobName = "synthetic_logs.csv";
+    let lastChartPayload = null;
+
+    function plotlyTheme() {
+      return {
+        paper_bgcolor: "#161b22",
+        plot_bgcolor: "#0d1117",
+        font: { color: "#e6edf3", family: "JetBrains Mono, monospace", size: 11 },
+        margin: { t: 28, r: 14, l: 54, b: 48 },
+        xaxis: { gridcolor: "#30363d", zerolinecolor: "#30363d", color: "#8b949e" },
+        yaxis: { gridcolor: "#30363d", zerolinecolor: "#30363d", color: "#8b949e" },
+      };
+    }
+
+    function purgeCharts() {
+      if (typeof Plotly === "undefined") return;
+      ["plotTime", "plotCM", "plotFeat"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) Plotly.purge(el);
+      });
+      lastChartPayload = null;
+      const n = document.getElementById("plotCMNote");
+      if (n) n.textContent = "";
+    }
+
+    function renderFeatureHistogram(cp) {
+      if (typeof Plotly === "undefined" || !cp || !featHistSelect) return;
+      const hists = cp.feature_histograms || [];
+      const idx = Math.min(Math.max(parseInt(featHistSelect.value || "0", 10) || 0, 0), Math.max(hists.length - 1, 0));
+      const h = hists[idx];
+      if (!h) return;
+      const T = plotlyTheme();
+      Plotly.newPlot(
+        "plotFeat",
+        [{ x: h.x, y: h.y, type: "bar", marker: { color: "#58a6ff" }, name: "count" }],
+        {
+          ...T,
+          xaxis: { ...T.xaxis, title: h.name || "bin center" },
+          yaxis: { ...T.yaxis, title: "count" },
+        },
+        { responsive: true, displayModeBar: true, displaylogo: false }
+      );
+    }
+
+    function renderCharts(cp) {
+      lastChartPayload = cp;
+      if (typeof Plotly === "undefined" || !cp) return;
+      const cfg = { responsive: true, displayModeBar: true, displaylogo: false };
+      const T = plotlyTheme();
+      const ts = cp.time_series || [];
+      const useDates =
+        ts.length > 0 &&
+        ts.every((p) => p.ts && typeof p.ts === "string" && !Number.isNaN(Date.parse(p.ts)));
+      const x = useDates ? ts.map((p) => p.ts) : ts.map((p) => p.x);
+      const scores = ts.map((p) => p.score);
+      const colors = ts.map((p) => (p.anomaly ? "#f85149" : "#58a6ff"));
+      const sizes = ts.map((p) => (p.anomaly ? 8 : 5));
+      Plotly.newPlot(
+        "plotTime",
+        [
+          {
+            x,
+            y: scores,
+            mode: "lines+markers",
+            type: "scatter",
+            name: "score",
+            marker: { color: colors, size: sizes },
+            line: { color: "rgba(88,166,255,0.45)", width: 1.25 },
+          },
+        ],
+        {
+          ...T,
+          xaxis: { ...T.xaxis, title: useDates ? "Timestamp" : "Row index" },
+          yaxis: { ...T.yaxis, title: "Anomaly score" },
+        },
+        cfg
+      );
+
+      const cmNote = document.getElementById("plotCMNote");
+      if (cp.confusion_heatmap) {
+        if (cmNote) cmNote.textContent = "";
+        const zh = cp.confusion_heatmap;
+        Plotly.newPlot(
+          "plotCM",
+          [
+            {
+              z: zh.z,
+              x: zh.x_labels,
+              y: zh.y_labels,
+              type: "heatmap",
+              colorscale: [
+                [0, "#21262d"],
+                [0.35, "#388bfd"],
+                [1, "#f85149"],
+              ],
+              text: zh.z.map((row) => row.map(String)),
+              texttemplate: "%{text}",
+              showscale: true,
+              hovertemplate: "%{y}<br>%{x}<br>count=%{z}<extra></extra>",
+            },
+          ],
+          {
+            ...T,
+            xaxis: { ...T.xaxis, title: "Predicted" },
+            yaxis: { ...T.yaxis, title: "True label" },
+          },
+          cfg
+        );
+      } else {
+        Plotly.purge(document.getElementById("plotCM"));
+        if (cmNote) cmNote.textContent = "Heatmap needs labeled flow CSV (same as tabular confusion matrix).";
+      }
+
+      const hists = cp.feature_histograms || [];
+      featHistSelect.innerHTML = "";
+      hists.forEach((h, i) => {
+        const o = document.createElement("option");
+        o.value = String(i);
+        o.textContent = h.name || (cp.feature_names && cp.feature_names[i]) || "f" + i;
+        featHistSelect.appendChild(o);
+      });
+      featHistSelect.onchange = () => renderFeatureHistogram(cp);
+      renderFeatureHistogram(cp);
+    }
+
+    function hidePerformanceReport() {
+      if (perfReportWrap) perfReportWrap.style.display = "none";
+      if (perfNotes) {
+        perfNotes.textContent = "";
+        perfNotes.style.display = "none";
+      }
+      if (perfDefs) perfDefs.innerHTML = "";
+    }
+
+    function fmtMetric(v) {
+      if (v === null || v === undefined || v === "") return "—";
+      if (typeof v === "number" && Number.isFinite(v)) return String(v);
+      const x = Number(v);
+      return Number.isFinite(x) ? String(x) : "—";
+    }
+
+    function showPerformanceReport(er) {
+      hidePerformanceReport();
+      if (!perfReportWrap || !er || !er.metrics) return;
+      const m = er.metrics;
+      const setId = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = fmtMetric(val);
+      };
+      setId("perfAcc", m.accuracy);
+      setId("perfPrec", m.precision);
+      setId("perfRec", m.recall);
+      setId("perfF1", m.f1_score);
+      setId("perfAuc", m.auc_roc);
+      setId("perfAp", m.average_precision);
+      if (perfNotes) {
+        const n = er.notes;
+        if (Array.isArray(n) && n.length) {
+          perfNotes.textContent = n.join(" ");
+          perfNotes.style.display = "block";
+        } else {
+          perfNotes.style.display = "none";
+        }
+      }
+      if (perfDefs && er.definitions) {
+        perfDefs.innerHTML = Object.entries(er.definitions)
+          .map(
+            ([k, v]) =>
+              `<p><strong>${escapeHtml(k)}:</strong> ${escapeHtml(String(v))}</p>`
+          )
+          .join("");
+      }
+      perfReportWrap.style.display = "block";
+    }
+
+    function hideConfusionMatrix() {
+      if (confusionWrap) confusionWrap.style.display = "none";
+    }
+
+    function hideConfusionNote() {
+      if (confusionNote) {
+        confusionNote.style.display = "none";
+        confusionNote.textContent = "";
+      }
+    }
+
+    function showConfusionNote(text) {
+      if (!confusionNote) return;
+      confusionNote.textContent = text;
+      confusionNote.style.display = "block";
+    }
+
+    function showConfusionMatrix(cm, hasPerfReport) {
+      hideConfusionNote();
+      if (!confusionWrap || !cm) {
+        hideConfusionMatrix();
+        return;
+      }
+      const tn = Number(cm.tn);
+      const fp = Number(cm.fp);
+      const fn = Number(cm.fn);
+      const tp = Number(cm.tp);
+      if (![tn, fp, fn, tp].every((x) => Number.isFinite(x))) {
+        hideConfusionMatrix();
+        return;
+      }
+      const total = tn + fp + fn + tp;
+      if (total <= 0) {
+        hideConfusionMatrix();
+        showConfusionNote(
+          "Confusion matrix was not computed from valid labeled rows (all counts are zero)."
+        );
+        return;
+      }
+      const el = (id) => document.getElementById(id);
+      const ctn = el("cmTN");
+      const cfp = el("cmFP");
+      const cfn = el("cmFN");
+      const ctp = el("cmTP");
+      if (!ctn || !cfp || !cfn || !ctp || !confusionMetrics) {
+        hideConfusionMatrix();
+        return;
+      }
+      ctn.textContent = String(tn);
+      cfp.textContent = String(fp);
+      cfn.textContent = String(fn);
+      ctp.textContent = String(tp);
+      if (hasPerfReport) {
+        confusionMetrics.textContent =
+          "Detailed metrics are in the Performance report at the bottom of the page.";
+      } else {
+        const parts = [];
+        const num = (v) => {
+          const x = Number(v);
+          return Number.isFinite(x) ? x : null;
+        };
+        const pushIf = (label, v) => {
+          const x = num(v);
+          if (x !== null) parts.push(`${label} ${x}`);
+        };
+        pushIf("Accuracy", cm.accuracy);
+        pushIf("Precision (attack)", cm.precision);
+        pushIf("Recall (attack)", cm.recall);
+        pushIf("F1 (attack)", cm.f1);
+        pushIf("AUC-ROC", cm.auc_roc);
+        pushIf("PR-AUC", cm.average_precision);
+        if (Array.isArray(cm.notes) && cm.notes.length)
+          parts.push(`Note: ${cm.notes.join(" ")}`);
+        confusionMetrics.textContent = parts.length ? parts.join(" · ") : "";
+      }
+      confusionWrap.style.display = "block";
+    }
+
+    function resetStats() {
+      document.getElementById("totalCount").textContent = "—";
+      document.getElementById("anomalyCount").textContent = "—";
+      document.getElementById("normalCount").textContent = "—";
+    }
+
+    function hideScoreBoundary() {
+      if (!scoreBoundary) return;
+      scoreBoundary.style.display = "none";
+      scoreBoundary.textContent = "";
+    }
+
+    function showScoreBoundary(rows, methodName) {
+      if (!scoreBoundary) return;
+      const methodLabel = methodName === "local_outlier_factor"
+        ? "LOF"
+        : methodName === "one_class_svm"
+          ? "One-Class SVM"
+          : "Isolation Forest";
+      const scoreVals = (rows || [])
+        .map((r) => Number(r?.score))
+        .filter((x) => Number.isFinite(x));
+      if (!scoreVals.length) {
+        hideScoreBoundary();
+        return;
+      }
+      const anomalyScores = rows
+        .filter((r) => Boolean(r?.anomaly))
+        .map((r) => Number(r?.score))
+        .filter((x) => Number.isFinite(x));
+      const normalScores = rows
+        .filter((r) => !Boolean(r?.anomaly))
+        .map((r) => Number(r?.score))
+        .filter((x) => Number.isFinite(x));
+      const minAnomaly = anomalyScores.length ? Math.min(...anomalyScores) : null;
+      const maxNormal = normalScores.length ? Math.max(...normalScores) : null;
+      const q95 = (() => {
+        const s = [...scoreVals].sort((a, b) => a - b);
+        const idx = Math.max(0, Math.min(s.length - 1, Math.floor(0.95 * (s.length - 1))));
+        return s[idx];
+      })();
+      const bits = [`${methodLabel} score boundary (this run):`];
+      if (minAnomaly !== null) bits.push(`min anomaly ${minAnomaly.toFixed(4)}`);
+      if (maxNormal !== null) bits.push(`max normal ${maxNormal.toFixed(4)}`);
+      bits.push(`P95 ${q95.toFixed(4)}`);
+      if (minAnomaly !== null && maxNormal !== null) {
+        bits.push(
+          minAnomaly > maxNormal
+            ? "clear separation between predicted normal/anomaly."
+            : "overlap exists; no single fixed global cutoff."
+        );
+      }
+      scoreBoundary.textContent = bits.join(" | ");
+      scoreBoundary.style.display = "block";
+    }
+
+    function syncMethodUi() {
+      const m = method.value;
+      if (m === "isolation_forest") {
+        methodOptions.innerHTML =
+          '<label>Contamination <input type="number" id="contamination" value="0.1" min="0.01" max="0.5" step="0.05"></label>';
+      } else if (m === "local_outlier_factor") {
+        methodOptions.innerHTML =
+          '<label>Contamination <input type="number" id="lofContamination" value="0.1" min="0.01" max="0.5" step="0.05"></label>\
+           <label>Neighbors <input type="number" id="lofNeighbors" value="20" min="2" max="200"></label>';
+      } else {
+        methodOptions.innerHTML =
+          '<label>Nu <input type="number" id="ocsvmNu" value="0.1" min="0.01" max="0.99" step="0.05" title="Upper bound on fraction of outliers / support vectors"></label>';
+      }
+    }
+    method.addEventListener("change", syncMethodUi);
+    syncMethodUi();
+
+    genBtn.addEventListener("click", async () => {
+      errorMsgLeft.style.display = "none";
+      errorMsgRight.style.display = "none";
+      genNote.style.display = "none";
+      stats.style.display = "none";
+      hideScoreBoundary();
+      hideConfusionMatrix();
+      hideConfusionNote();
+      hidePerformanceReport();
+      if (chartsSection) chartsSection.style.display = "none";
+      purgeCharts();
+      resultsList.innerHTML = "";
+
+      const count = parseInt(document.getElementById("genCount")?.value || "200", 10);
+      const anomaly_fraction = parseFloat(document.getElementById("genFrac")?.value || "0.12");
+      const profile = String(document.getElementById("genProfile")?.value || "enterprise_web");
+      const attack_type = String(document.getElementById("genAttackType")?.value || "mixed");
+      genBtn.disabled = true;
+      genBtn.innerHTML = '<span class="loader-wrap"><span class="loader"></span>Generate</span>';
+      try {
+        const res = await fetch(window.location.origin + "/api/generate_logs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            attack_type,
+            profile,
+            output_format: "json",
+            parameters: { count, anomaly_fraction },
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) throw new Error(data.error || "Generate failed.");
+        logData.value = (data.text || "").trim();
+        const bc = data.behavior_counts || {};
+        const atc = data.attack_type_counts || {};
+        const atcTxt = Object.keys(atc).length
+          ? "; by attack_type: " +
+            Object.entries(atc)
+              .map(([k, v]) => `${k}:${v}`)
+              .join(", ")
+          : "";
+        genNote.textContent =
+          `Generated ${data.total} rows (${attack_type}). label — normal:${bc.normal ?? "?"}, attack:${bc.attack ?? "?"}${atcTxt}.`;
+        genNote.style.display = "block";
+        lastBlobName = `logs_${attack_type}_${data.total}.csv`;
+      } catch (e) {
+        errorMsgLeft.textContent = e.message || "Generation failed.";
+        errorMsgLeft.style.display = "block";
+      } finally {
+        genBtn.disabled = false;
+        genBtn.textContent = "Generate";
+      }
+    });
+
+    analyzeBtn.addEventListener("click", async () => {
+      errorMsgRight.style.display = "none";
+      const text = logData.value.trim();
+      if (!text) {
+        errorMsgRight.textContent = "Paste or generate logs first.";
+        errorMsgRight.style.display = "block";
+        return;
+      }
+      const m = method.value;
+      const opts = { include_charts: true };
+      if (m === "isolation_forest") {
+        opts.contamination = parseFloat(document.getElementById("contamination")?.value || "0.1");
+      } else if (m === "local_outlier_factor") {
+        opts.contamination = parseFloat(document.getElementById("lofContamination")?.value || "0.1");
+        opts.n_neighbors = parseInt(document.getElementById("lofNeighbors")?.value || "20", 10);
+      } else {
+        opts.nu = parseFloat(document.getElementById("ocsvmNu")?.value || "0.1");
+      }
+
+      analyzeBtn.disabled = true;
+      analyzeBtn.innerHTML = '<span class="loader-wrap"><span class="loader"></span>Analyze</span>';
+
+      try {
+        const res = await fetch(window.location.origin + "/api/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ logData: text, method: method.value, options: opts }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) throw new Error(data.error || "Analyze failed.");
+
+        const rows = data.results || [];
+        const totalRaw = Number(data.total ?? rows.length);
+        const total = Number.isFinite(totalRaw) && totalRaw >= 0 ? Math.floor(totalRaw) : rows.length;
+        const acRaw = Number(data.anomalies_count ?? 0);
+        const ac = Number.isFinite(acRaw) ? Math.max(0, Math.min(Math.floor(acRaw), total)) : 0;
+        document.getElementById("totalCount").textContent = String(total);
+        document.getElementById("anomalyCount").textContent = String(ac);
+        document.getElementById("normalCount").textContent = String(Math.max(0, total - ac));
+        stats.style.display = total > 0 ? "flex" : "none";
+        showScoreBoundary(rows, m);
+        if (data.evaluation_report) {
+          showPerformanceReport(data.evaluation_report);
+        } else {
+          hidePerformanceReport();
+        }
+        if (data.confusion_matrix) {
+          showConfusionMatrix(data.confusion_matrix, !!data.evaluation_report);
+        } else {
+          hideConfusionMatrix();
+          const fm = data.feature_mode || "";
+          if (fm === "simple_flow_csv") {
+            showConfusionNote(
+              "Confusion matrix was skipped: every row needs a numeric label (0 = normal, 1 = attack) in the flow CSV."
+            );
+          } else {
+            showConfusionNote(
+              "Confusion matrix only appears for flow CSV with a label on each row. Generate logs, then Analyze—or use ?mode=flow with labeled CSV. Line-based logs (Apache, syslog, etc.) have no labels to compare."
+            );
+          }
+        }
+
+        resultsList.innerHTML = rows
+          .map(
+            (r) =>
+              `<div class="result-row ${r.anomaly ? "anomaly" : "normal"}">\
+<span class="result-index">${r.index}</span>\
+<span class="result-raw">${escapeHtml(String(r.raw || ""))} <small style="color:var(--text-muted);">(${r.score})</small></span>\
+<span class="result-badge ${r.anomaly ? "anomaly" : "normal"}">${r.anomaly ? "Anomaly" : "Normal"}</span>\
+</div>`
+          )
+          .join("");
+        if (!rows.length) {
+          resultsList.innerHTML =
+            '<div class="result-row normal"><span class="result-index">-</span><span class="result-raw">No parsed rows were returned from analysis.</span><span class="result-badge normal">No data</span></div>';
+        }
+        if (data.chart_payload && chartsSection) {
+          chartsSection.style.display = "block";
+          renderCharts(data.chart_payload);
+        } else {
+          if (chartsSection) chartsSection.style.display = "none";
+          purgeCharts();
+        }
+      } catch (e) {
+        errorMsgRight.textContent = e.message || "Analysis failed.";
+        errorMsgRight.style.display = "block";
+        resetStats();
+        stats.style.display = "none";
+        hideScoreBoundary();
+        hideConfusionMatrix();
+        hideConfusionNote();
+        hidePerformanceReport();
+        resultsList.innerHTML = "";
+        if (chartsSection) chartsSection.style.display = "none";
+        purgeCharts();
+      } finally {
+        analyzeBtn.disabled = false;
+        analyzeBtn.textContent = "Analyze";
+      }
+    });
+
+    document.getElementById("copyBtn").addEventListener("click", async () => {
+      const t = logData.value.trim();
+      if (!t) return;
+      try {
+        await navigator.clipboard.writeText(t);
+        genNote.textContent = "Copied to clipboard.";
+        genNote.style.display = "block";
+      } catch {
+        errorMsgLeft.textContent = "Could not copy.";
+        errorMsgLeft.style.display = "block";
+      }
+    });
+
+    document.getElementById("dlBtn").addEventListener("click", () => {
+      const t = logData.value.trim();
+      if (!t) return;
+      const blob = new Blob([t], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = lastBlobName;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+
+    clearBtn.addEventListener("click", () => {
+      logData.value = "";
+      errorMsgLeft.style.display = "none";
+      errorMsgRight.style.display = "none";
+      genNote.style.display = "none";
+      resetStats();
+      stats.style.display = "none";
+      hideScoreBoundary();
+      hideConfusionMatrix();
+      hideConfusionNote();
+      hidePerformanceReport();
+      if (chartsSection) chartsSection.style.display = "none";
+      purgeCharts();
+      resultsList.innerHTML = "";
+    });
+
+    function escapeHtml(s) {
+      return s
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+  </script>
+</body>
+</html>
